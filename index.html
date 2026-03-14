@@ -1,0 +1,1140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Connect 4</title>
+  <style>
+    /* =====================================================
+       RESET & CSS VARIABLES
+    ===================================================== */
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    :root {
+      --bg:          #0d0d14;
+      --surface:     #16161f;
+      --surface2:    #1e1e2a;
+      --board:       #1a1f6e;       /* deep blue board */
+      --hole:        #0a0a12;       /* dark holes */
+      --p1:          #e53935;       /* red  */
+      --p1-light:    #ff6b6b;
+      --p1-glow:     rgba(229, 57, 53, 0.6);
+      --p2:          #ffd600;       /* yellow */
+      --p2-light:    #fff176;
+      --p2-glow:     rgba(255, 214, 0, 0.6);
+      --accent:      #5c6bc0;
+      --accent-h:    #7986cb;
+      --border:      #252535;
+      --text:        #e8e8f0;
+      --text-muted:  #5a5a72;
+      --cell-size:   70px;
+      --gap:         8px;
+    }
+
+    /* =====================================================
+       BASE LAYOUT
+    ===================================================== */
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 28px 16px 48px;
+      gap: 0;
+    }
+
+    /* =====================================================
+       HEADER
+    ===================================================== */
+    .header {
+      text-align: center;
+      margin-bottom: 24px;
+    }
+
+    .header h1 {
+      font-size: 1.9rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      color: var(--text);
+    }
+
+    /* =====================================================
+       SETUP PANEL
+    ===================================================== */
+    .setup {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px;
+      width: 100%;
+      max-width: 500px;
+      margin-bottom: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .btn-row {
+      display: flex;
+      gap: 8px;
+    }
+
+    /* generic toggle/action button */
+    .btn {
+      flex: 1;
+      padding: 9px 14px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--surface2);
+      color: var(--text-muted);
+      font-size: 0.875rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s, color 0.15s;
+      white-space: nowrap;
+    }
+
+    .btn:hover {
+      border-color: var(--accent);
+      color: var(--text);
+    }
+
+    .btn.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+
+    /* Color-picker circles (shown in AI mode) */
+    .color-row {
+      display: none;           /* shown via JS */
+      align-items: center;
+      gap: 12px;
+    }
+
+    .color-row label {
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      white-space: nowrap;
+    }
+
+    .color-option {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      border: 3px solid transparent;
+      cursor: pointer;
+      transition: border-color 0.15s, transform 0.15s;
+    }
+
+    .color-option:hover  { transform: scale(1.1); }
+    .color-option.chosen { border-color: #fff; }
+
+    .color-option.c-red    { background: radial-gradient(circle at 35% 35%, var(--p1-light), var(--p1)); }
+    .color-option.c-yellow { background: radial-gradient(circle at 35% 35%, var(--p2-light), var(--p2)); }
+
+    /* =====================================================
+       SCOREBOARD
+    ===================================================== */
+    .scoreboard {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      width: 100%;
+      max-width: 500px;
+      margin-bottom: 14px;
+    }
+
+    .player-card {
+      flex: 1;
+      background: var(--surface);
+      border: 2px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 14px;
+      text-align: center;
+      transition: border-color 0.2s, box-shadow 0.2s;
+      position: relative;
+    }
+
+    /* colored top stripe per player */
+    .player-card.p1 { border-top: 3px solid var(--p1); }
+    .player-card.p2 { border-top: 3px solid var(--p2); }
+
+    /* glow when it's that player's turn */
+    .player-card.p1.your-turn { border-color: var(--p1); box-shadow: 0 0 0 1px var(--p1); }
+    .player-card.p2.your-turn { border-color: var(--p2); box-shadow: 0 0 0 1px var(--p2); }
+
+    .name-input {
+      background: transparent;
+      border: none;
+      border-bottom: 1px solid transparent;
+      color: var(--text);
+      font-size: 0.875rem;
+      font-weight: 600;
+      text-align: center;
+      width: 100%;
+      outline: none;
+      padding: 1px 4px;
+      margin-bottom: 4px;
+      transition: border-color 0.15s;
+    }
+
+    .name-input:not([readonly]):hover,
+    .name-input:focus {
+      border-bottom-color: var(--accent);
+    }
+
+    .name-input[readonly] { cursor: default; }
+
+    .score-num {
+      font-size: 2rem;
+      font-weight: 700;
+      line-height: 1;
+    }
+
+    .score-label {
+      font-size: 0.7rem;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    /* "vs" divider + reset button */
+    .score-mid {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    .vs-label {
+      font-size: 1rem;
+      font-weight: 700;
+      color: var(--text-muted);
+    }
+
+    .reset-btn {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      border-radius: 6px;
+      padding: 3px 8px;
+      font-size: 0.7rem;
+      cursor: pointer;
+      transition: border-color 0.15s, color 0.15s;
+    }
+
+    .reset-btn:hover {
+      border-color: var(--p1);
+      color: var(--p1);
+    }
+
+    /* =====================================================
+       STATUS BAR
+    ===================================================== */
+    .status {
+      height: 22px;
+      font-size: 0.875rem;
+      color: var(--text-muted);
+      margin-bottom: 14px;
+      text-align: center;
+      transition: color 0.2s;
+    }
+
+    .status b {
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    /* "thinking…" pulse for AI */
+    .status.thinking {
+      animation: thinkPulse 1s ease-in-out infinite;
+    }
+
+    @keyframes thinkPulse {
+      0%, 100% { opacity: 1; }
+      50%       { opacity: 0.45; }
+    }
+
+    /* =====================================================
+       BOARD
+    ===================================================== */
+    .board-wrapper {
+      /* overflow:hidden clips piece drop animation above the board */
+      overflow: hidden;
+      border-radius: 14px;
+      position: relative;
+    }
+
+    .board {
+      background: var(--board);
+      border-radius: 14px;
+      padding: var(--gap);
+      display: grid;
+      grid-template-columns: repeat(7, var(--cell-size));
+      grid-template-rows: repeat(6, var(--cell-size));
+      gap: var(--gap);
+      cursor: pointer;
+      user-select: none;
+      /* subtle depth */
+      box-shadow:
+        0 12px 40px rgba(0,0,0,0.55),
+        inset 0 1px 0 rgba(255,255,255,0.06);
+    }
+
+    /* individual hole */
+    .cell {
+      position: relative;
+      border-radius: 50%;
+      background: var(--hole);
+      /* inset shadow to look like a hole */
+      box-shadow: inset 0 3px 10px rgba(0,0,0,0.7);
+      /* NO overflow:hidden so piece translateY can extend above */
+    }
+
+    /* hover hint: tint column on hover */
+    .cell.col-hover {
+      background: var(--hole-hover, var(--hole));
+    }
+
+    /* the game piece inside a cell */
+    .piece {
+      position: absolute;
+      inset: 0;
+      border-radius: 50%;
+      /* piece starts invisible; animation or instant show handled in JS */
+    }
+
+    .piece.p1 {
+      background: radial-gradient(circle at 34% 32%, var(--p1-light), var(--p1) 70%);
+      box-shadow: 0 2px 10px var(--p1-glow);
+    }
+
+    .piece.p2 {
+      background: radial-gradient(circle at 34% 32%, var(--p2-light), var(--p2) 70%);
+      box-shadow: 0 2px 10px var(--p2-glow);
+    }
+
+    /* ── Drop animation ──────────────────────────────────── */
+    /* Uses CSS custom property --drop-dist set by JS.
+       The piece is inside its target cell; a negative translateY
+       moves it upward (above the board). The board-wrapper's
+       overflow:hidden clips it until it enters the board area. */
+
+    @keyframes dropIn {
+      from {
+        transform: translateY(var(--drop-dist));
+        opacity: 0.85;
+      }
+      to {
+        transform: translateY(0);
+        opacity: 1;
+      }
+    }
+
+    .piece.dropping {
+      animation: dropIn var(--drop-dur, 0.38s) cubic-bezier(0.33, 0, 0.66, 1) forwards;
+    }
+
+    /* ── Winning piece animation ─────────────────────────── */
+    @keyframes winPulse {
+      0%, 100% { transform: scale(1);    filter: brightness(1); }
+      50%       { transform: scale(1.1); filter: brightness(1.35); }
+    }
+
+    .piece.winner {
+      animation: winPulse 0.55s ease-in-out infinite;
+    }
+
+    .piece.p1.winner { box-shadow: 0 0 18px 5px var(--p1-glow); }
+    .piece.p2.winner { box-shadow: 0 0 18px 5px var(--p2-glow); }
+
+    /* =====================================================
+       PLAY AGAIN BUTTON
+    ===================================================== */
+    .play-again {
+      margin-top: 22px;
+      padding: 11px 36px;
+      background: var(--accent);
+      border: none;
+      border-radius: 10px;
+      color: #fff;
+      font-size: 0.95rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s, transform 0.15s;
+      display: none;   /* toggled via JS */
+    }
+
+    .play-again:hover {
+      background: var(--accent-h);
+      transform: translateY(-1px);
+    }
+
+    .play-again.visible { display: block; }
+
+    /* =====================================================
+       RESPONSIVE
+    ===================================================== */
+    @media (max-width: 580px) {
+      :root {
+        --cell-size: 44px;
+        --gap: 5px;
+      }
+      .header h1 { font-size: 1.4rem; }
+      .score-num  { font-size: 1.5rem; }
+    }
+
+    @media (max-width: 370px) {
+      :root {
+        --cell-size: 38px;
+        --gap: 4px;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ── Header ─────────────────────────────────────── -->
+  <div class="header">
+    <h1>Connect 4</h1>
+  </div>
+
+  <!-- ── Setup Panel ───────────────────────────────── -->
+  <div class="setup">
+    <!-- Mode selection -->
+    <div class="btn-row">
+      <button class="btn active" id="btn-local" onclick="setMode('local')">1v1 Local</button>
+      <button class="btn"        id="btn-ai"    onclick="setMode('ai')">vs Computer</button>
+    </div>
+
+    <!-- Difficulty (shown in AI mode) -->
+    <div class="btn-row" id="row-difficulty" style="display:none">
+      <button class="btn active" id="btn-easy"   onclick="setDifficulty('easy')">Easy</button>
+      <button class="btn"        id="btn-medium" onclick="setDifficulty('medium')">Medium</button>
+      <button class="btn"        id="btn-hard"   onclick="setDifficulty('hard')">Hard</button>
+    </div>
+
+    <!-- Color picker (shown in AI mode) -->
+    <div class="color-row" id="row-color">
+      <label>Play as:</label>
+      <div class="color-option c-red chosen"   id="pick-red"    title="Play as Red"    onclick="setHumanColor(1)"></div>
+      <div class="color-option c-yellow"        id="pick-yellow" title="Play as Yellow" onclick="setHumanColor(2)"></div>
+    </div>
+  </div>
+
+  <!-- ── Scoreboard ────────────────────────────────── -->
+  <div class="scoreboard">
+    <div class="player-card p1 your-turn" id="card-p1">
+      <input class="name-input" id="name-p1" value="Player 1" maxlength="12" spellcheck="false">
+      <div class="score-num"   id="wins-p1">0</div>
+      <div class="score-label">wins</div>
+    </div>
+
+    <div class="score-mid">
+      <div class="vs-label">vs</div>
+      <button class="reset-btn" onclick="resetScores()">reset</button>
+    </div>
+
+    <div class="player-card p2" id="card-p2">
+      <input class="name-input" id="name-p2" value="Player 2" maxlength="12" spellcheck="false">
+      <div class="score-num"   id="wins-p2">0</div>
+      <div class="score-label">wins</div>
+    </div>
+  </div>
+
+  <!-- ── Status ────────────────────────────────────── -->
+  <div class="status" id="status">Loading…</div>
+
+  <!-- ── Board ─────────────────────────────────────── -->
+  <div class="board-wrapper">
+    <div class="board" id="board"></div>
+  </div>
+
+  <!-- ── Play Again ────────────────────────────────── -->
+  <button class="play-again" id="play-again" onclick="startNewRound()">Play Again</button>
+
+
+  <script>
+  /* ======================================================
+     CONNECT 4
+     ======================================================
+     Sections:
+       1. Constants & State
+       2. DOM References
+       3. Persistence (localStorage)
+       4. Game Initialization
+       5. Gameplay
+       6. Win Detection
+       7. AI — Easy / Medium / Hard (minimax + alpha-beta)
+       8. Board Utilities
+       9. UI Controls
+      10. Bootstrap
+  ====================================================== */
+
+
+  /* ──────────────────────────────────────────────────────
+     1. CONSTANTS & STATE
+  ────────────────────────────────────────────────────── */
+  const ROWS  = 6;
+  const COLS  = 7;
+  const EMPTY = 0;
+  const P1    = 1;   // red
+  const P2    = 2;   // yellow
+
+  // Game state
+  let board        = [];     // [row][col]  0|1|2
+  let currentTurn  = P1;     // whose turn it is right now
+  let gameOver     = false;
+  let animating    = false;  // true while drop animation plays
+
+  // Settings (persisted)
+  let gameMode     = 'local';  // 'local' | 'ai'
+  let aiDifficulty = 'easy';   // 'easy' | 'medium' | 'hard'
+  let humanPlayer  = P1;       // in AI mode, which player is human
+  let scores       = { p1: 0, p2: 0 };
+
+
+  /* ──────────────────────────────────────────────────────
+     2. DOM REFERENCES
+  ────────────────────────────────────────────────────── */
+  const boardEl         = document.getElementById('board');
+  const statusEl        = document.getElementById('status');
+  const playAgainBtn    = document.getElementById('play-again');
+  const nameP1El        = document.getElementById('name-p1');
+  const nameP2El        = document.getElementById('name-p2');
+  const winsP1El        = document.getElementById('wins-p1');
+  const winsP2El        = document.getElementById('wins-p2');
+  const cardP1El        = document.getElementById('card-p1');
+  const cardP2El        = document.getElementById('card-p2');
+  const rowDifficulty   = document.getElementById('row-difficulty');
+  const rowColor        = document.getElementById('row-color');
+
+
+  /* ──────────────────────────────────────────────────────
+     3. PERSISTENCE
+  ────────────────────────────────────────────────────── */
+
+  /** Save settings and scores to localStorage. */
+  function save() {
+    localStorage.setItem('c4', JSON.stringify({
+      scores,
+      names:       { p1: nameP1El.value, p2: nameP2El.value },
+      gameMode,
+      aiDifficulty,
+      humanPlayer,
+    }));
+  }
+
+  /** Load settings and scores from localStorage. */
+  function load() {
+    const raw = localStorage.getItem('c4');
+    if (!raw) return;
+    try {
+      const d      = JSON.parse(raw);
+      scores.p1    = d.scores?.p1    ?? 0;
+      scores.p2    = d.scores?.p2    ?? 0;
+      gameMode     = d.gameMode      ?? 'local';
+      aiDifficulty = d.aiDifficulty  ?? 'easy';
+      humanPlayer  = d.humanPlayer   ?? P1;
+      if (d.names?.p1) nameP1El.value = d.names.p1;
+      if (d.names?.p2) nameP2El.value = d.names.p2;
+    } catch (_) { /* ignore corrupted data */ }
+  }
+
+
+  /* ──────────────────────────────────────────────────────
+     4. GAME INITIALIZATION
+  ────────────────────────────────────────────────────── */
+
+  /** Reset board state and rebuild the DOM grid. */
+  function initGame() {
+    board       = Array.from({ length: ROWS }, () => Array(COLS).fill(EMPTY));
+    currentTurn = P1;
+    gameOver    = false;
+    animating   = false;
+
+    // Build cell elements
+    boardEl.innerHTML = '';
+    for (let r = 0; r < ROWS; r++) {
+      for (let c = 0; c < COLS; c++) {
+        const cell = document.createElement('div');
+        cell.className   = 'cell';
+        cell.dataset.col = c;
+
+        // Click → drop a piece in this column
+        cell.addEventListener('click', () => handleClick(c));
+
+        // Hover → tint the whole column to hint the drop position
+        cell.addEventListener('mouseenter', () => tintColumn(c, true));
+        cell.addEventListener('mouseleave', () => tintColumn(c, false));
+
+        boardEl.appendChild(cell);
+      }
+    }
+
+    playAgainBtn.classList.remove('visible');
+    updateScoreDisplay();
+    updateTurnDisplay();
+
+    // If AI goes first (human chose yellow / P2), trigger AI immediately
+    if (gameMode === 'ai' && currentTurn !== humanPlayer) {
+      scheduleAiMove();
+    }
+  }
+
+
+  /* ──────────────────────────────────────────────────────
+     5. GAMEPLAY
+  ────────────────────────────────────────────────────── */
+
+  /** Called when a human clicks a column. */
+  function handleClick(col) {
+    if (gameOver || animating) return;
+    // In AI mode, ignore clicks when it is the AI's turn
+    if (gameMode === 'ai' && currentTurn !== humanPlayer) return;
+    dropPiece(col);
+  }
+
+  /**
+   * Drop the current player's piece into `col`.
+   * Finds the lowest empty row, animates the piece, then
+   * checks for win/draw and switches turns.
+   */
+  function dropPiece(col) {
+    const row = lowestEmpty(col);
+    if (row === -1) return false;   // column full
+
+    animating       = true;
+    board[row][col] = currentTurn;
+
+    const cellEl  = getCellEl(row, col);
+    const piece   = document.createElement('div');
+    piece.className = `piece p${currentTurn}`;
+
+    // ── Calculate drop distance ──────────────────────────
+    // The piece is inside its target cell. We push it upward
+    // with translateY so it appears to fall from above the
+    // board. board-wrapper clips anything above the board.
+    const cs    = getCellPx();        // cell size in px
+    const gap   = getGapPx();
+    const step  = cs + gap;           // height of one grid row + gap
+    const dist  = (row + 1.6) * step; // distance from top of board to cell + a bit extra
+    piece.style.setProperty('--drop-dist', `-${dist}px`);
+
+    // Make animation faster for shallower drops (top rows)
+    const dur = 0.22 + row * 0.032;
+    piece.style.setProperty('--drop-dur', `${dur}s`);
+
+    piece.classList.add('dropping');
+    cellEl.appendChild(piece);
+
+    // After animation: check game state and pass the turn
+    piece.addEventListener('animationend', () => {
+      piece.classList.remove('dropping');
+      animating = false;
+      resolveMove(row, col);
+    }, { once: true });
+
+    return true;
+  }
+
+  /**
+   * After a move lands, check for win or draw.
+   * Otherwise switch turns (and maybe trigger AI).
+   */
+  function resolveMove(row, col) {
+    const winner = getWinner();
+
+    if (winner) {
+      gameOver = true;
+      const winCells = findWinCells(winner);
+      flashWinners(winCells);
+      const name = winner === P1 ? nameP1El.value : nameP2El.value;
+      setStatus(`<b>${name}</b> wins!`);
+      scores[winner === P1 ? 'p1' : 'p2']++;
+      updateScoreDisplay();
+      save();
+      setTurnHighlight(null);
+      playAgainBtn.classList.add('visible');
+      return;
+    }
+
+    if (isFull()) {
+      gameOver = true;
+      setStatus("It's a draw!");
+      setTurnHighlight(null);
+      playAgainBtn.classList.add('visible');
+      return;
+    }
+
+    // Switch turns
+    currentTurn = currentTurn === P1 ? P2 : P1;
+    updateTurnDisplay();
+
+    // Trigger AI if it's the AI's turn
+    if (gameMode === 'ai' && currentTurn !== humanPlayer) {
+      scheduleAiMove();
+    }
+  }
+
+  /** Update status and turn highlight for the current player. */
+  function updateTurnDisplay() {
+    const name = currentTurn === P1 ? nameP1El.value : nameP2El.value;
+    setStatus(`<b>${name}</b>'s turn`);
+    setTurnHighlight(currentTurn);
+    statusEl.classList.remove('thinking');
+  }
+
+  /** Highlight/dim score cards based on whose turn it is. */
+  function setTurnHighlight(player) {
+    cardP1El.classList.toggle('your-turn', player === P1);
+    cardP2El.classList.toggle('your-turn', player === P2);
+  }
+
+  /** Set status HTML content. */
+  function setStatus(html) {
+    statusEl.innerHTML = html;
+  }
+
+  /**
+   * Tint a whole column on hover to hint where the piece will land.
+   * Uses the current player's color at low opacity.
+   */
+  function tintColumn(col, on) {
+    if (gameOver || animating) return;
+    if (gameMode === 'ai' && currentTurn !== humanPlayer) return;
+
+    const color = currentTurn === P1
+      ? 'rgba(229, 57, 53, 0.13)'
+      : 'rgba(255, 214, 0, 0.10)';
+
+    for (let r = 0; r < ROWS; r++) {
+      getCellEl(r, col).style.background = on ? color : 'var(--hole)';
+    }
+  }
+
+  /** Add the winner animation to the 4 winning cells. */
+  function flashWinners(cells) {
+    cells.forEach(([r, c]) => {
+      const piece = getCellEl(r, c).querySelector('.piece');
+      if (piece) piece.classList.add('winner');
+    });
+  }
+
+  /** Update the win counts shown on the score cards. */
+  function updateScoreDisplay() {
+    winsP1El.textContent = scores.p1;
+    winsP2El.textContent = scores.p2;
+  }
+
+
+  /* ──────────────────────────────────────────────────────
+     6. WIN DETECTION
+  ────────────────────────────────────────────────────── */
+
+  /**
+   * Check the current board for a winner.
+   * Returns P1, P2, or null.
+   */
+  function getWinner(b = board) {
+    // Horizontal
+    for (let r = 0; r < ROWS; r++)
+      for (let c = 0; c <= COLS - 4; c++) {
+        const p = b[r][c];
+        if (p && p === b[r][c+1] && p === b[r][c+2] && p === b[r][c+3]) return p;
+      }
+    // Vertical
+    for (let r = 0; r <= ROWS - 4; r++)
+      for (let c = 0; c < COLS; c++) {
+        const p = b[r][c];
+        if (p && p === b[r+1][c] && p === b[r+2][c] && p === b[r+3][c]) return p;
+      }
+    // Diagonal ↗
+    for (let r = 3; r < ROWS; r++)
+      for (let c = 0; c <= COLS - 4; c++) {
+        const p = b[r][c];
+        if (p && p === b[r-1][c+1] && p === b[r-2][c+2] && p === b[r-3][c+3]) return p;
+      }
+    // Diagonal ↘
+    for (let r = 0; r <= ROWS - 4; r++)
+      for (let c = 0; c <= COLS - 4; c++) {
+        const p = b[r][c];
+        if (p && p === b[r+1][c+1] && p === b[r+2][c+2] && p === b[r+3][c+3]) return p;
+      }
+    return null;
+  }
+
+  /**
+   * Return the [row, col] coordinates of the 4 winning cells.
+   * Assumes a winner exists.
+   */
+  function findWinCells(winner, b = board) {
+    // Horizontal
+    for (let r = 0; r < ROWS; r++)
+      for (let c = 0; c <= COLS - 4; c++)
+        if (b[r][c] === winner && b[r][c+1] === winner && b[r][c+2] === winner && b[r][c+3] === winner)
+          return [[r,c],[r,c+1],[r,c+2],[r,c+3]];
+    // Vertical
+    for (let r = 0; r <= ROWS - 4; r++)
+      for (let c = 0; c < COLS; c++)
+        if (b[r][c] === winner && b[r+1][c] === winner && b[r+2][c] === winner && b[r+3][c] === winner)
+          return [[r,c],[r+1,c],[r+2,c],[r+3,c]];
+    // Diagonal ↗
+    for (let r = 3; r < ROWS; r++)
+      for (let c = 0; c <= COLS - 4; c++)
+        if (b[r][c] === winner && b[r-1][c+1] === winner && b[r-2][c+2] === winner && b[r-3][c+3] === winner)
+          return [[r,c],[r-1,c+1],[r-2,c+2],[r-3,c+3]];
+    // Diagonal ↘
+    for (let r = 0; r <= ROWS - 4; r++)
+      for (let c = 0; c <= COLS - 4; c++)
+        if (b[r][c] === winner && b[r+1][c+1] === winner && b[r+2][c+2] === winner && b[r+3][c+3] === winner)
+          return [[r,c],[r+1,c+1],[r+2,c+2],[r+3,c+3]];
+    return [];
+  }
+
+
+  /* ──────────────────────────────────────────────────────
+     7. AI
+  ────────────────────────────────────────────────────── */
+
+  const aiPlayer = () => humanPlayer === P1 ? P2 : P1;
+
+  /** Delay AI move slightly for natural feel + show "thinking" state. */
+  function scheduleAiMove() {
+    const delay = aiDifficulty === 'hard' ? 480 : 340;
+    const aiName = aiPlayer() === P1 ? nameP1El.value : nameP2El.value;
+    setStatus(`<b>${aiName}</b> is thinking…`);
+    statusEl.classList.add('thinking');
+    setTimeout(() => {
+      statusEl.classList.remove('thinking');
+      if (!gameOver) doAiMove();
+    }, delay);
+  }
+
+  /** Choose and execute the AI's move. */
+  function doAiMove() {
+    if (gameOver) return;
+    let col;
+    switch (aiDifficulty) {
+      case 'easy':   col = aiEasy();   break;
+      case 'medium': col = aiMedium(); break;
+      case 'hard':   col = aiHard();   break;
+      default:       col = aiEasy();
+    }
+    dropPiece(col);
+  }
+
+  // ── Easy: random valid column ─────────────────────────
+  function aiEasy() {
+    const valid = validCols(board);
+    return valid[Math.floor(Math.random() * valid.length)];
+  }
+
+  // ── Medium: win → block → center-prefer → random ──────
+  function aiMedium() {
+    const ai   = aiPlayer();
+    const opp  = ai === P1 ? P2 : P1;
+    const cols = validCols(board);
+
+    // Take a winning move if available
+    for (const c of cols) {
+      const b   = copyBoard(board);
+      const row = lowestEmptyIn(b, c);
+      b[row][c] = ai;
+      if (getWinner(b) === ai) return c;
+    }
+
+    // Block opponent's winning move
+    for (const c of cols) {
+      const b   = copyBoard(board);
+      const row = lowestEmptyIn(b, c);
+      b[row][c] = opp;
+      if (getWinner(b) === opp) return c;
+    }
+
+    // Prefer center
+    if (cols.includes(3)) return 3;
+
+    return aiEasy();
+  }
+
+  // ── Hard: minimax with alpha-beta pruning ─────────────
+  // Depth 7 is strong but not perfect — still beatable.
+  function aiHard() {
+    const { col } = minimax(board, 7, -Infinity, Infinity, true);
+    return col;
+  }
+
+  /**
+   * Minimax with alpha-beta pruning.
+   * `maximizing` = true means it's the AI's turn to maximize.
+   * Returns { score, col }.
+   */
+  function minimax(b, depth, alpha, beta, maximizing) {
+    const winner = getWinner(b);
+    if (winner === aiPlayer())   return { score:  10000 + depth };   // AI wins
+    if (winner !== null)         return { score: -10000 - depth };   // Human wins
+    if (isFull(b) || depth === 0) return { score: evalBoard(b) };
+
+    // Sort columns: prefer center for better alpha-beta pruning
+    const cols = validCols(b).sort((a, _b) => Math.abs(a - 3) - Math.abs(_b - 3));
+    let bestCol = cols[0];
+
+    if (maximizing) {
+      let best = -Infinity;
+      for (const c of cols) {
+        const nb  = copyBoard(b);
+        const row = lowestEmptyIn(nb, c);
+        nb[row][c] = aiPlayer();
+        const { score } = minimax(nb, depth - 1, alpha, beta, false);
+        if (score > best) { best = score; bestCol = c; }
+        alpha = Math.max(alpha, best);
+        if (beta <= alpha) break;  // beta cut-off
+      }
+      return { score: best, col: bestCol };
+    } else {
+      const opp = aiPlayer() === P1 ? P2 : P1;
+      let best = Infinity;
+      for (const c of cols) {
+        const nb  = copyBoard(b);
+        const row = lowestEmptyIn(nb, c);
+        nb[row][c] = opp;
+        const { score } = minimax(nb, depth - 1, alpha, beta, true);
+        if (score < best) { best = score; bestCol = c; }
+        beta = Math.min(beta, best);
+        if (beta <= alpha) break;  // alpha cut-off
+      }
+      return { score: best, col: bestCol };
+    }
+  }
+
+  /**
+   * Heuristic board evaluation for minimax leaf nodes.
+   * Scores all windows of 4 from the AI's perspective.
+   */
+  function evalBoard(b) {
+    const ai  = aiPlayer();
+    const opp = ai === P1 ? P2 : P1;
+    let score = 0;
+
+    // Bonus for center column control
+    for (let r = 0; r < ROWS; r++)
+      if (b[r][3] === ai) score += 3;
+
+    // Evaluate every window of 4 cells
+    // Horizontal
+    for (let r = 0; r < ROWS; r++)
+      for (let c = 0; c <= COLS - 4; c++)
+        score += evalWindow([b[r][c], b[r][c+1], b[r][c+2], b[r][c+3]], ai, opp);
+
+    // Vertical
+    for (let r = 0; r <= ROWS - 4; r++)
+      for (let c = 0; c < COLS; c++)
+        score += evalWindow([b[r][c], b[r+1][c], b[r+2][c], b[r+3][c]], ai, opp);
+
+    // Diagonal ↗
+    for (let r = 3; r < ROWS; r++)
+      for (let c = 0; c <= COLS - 4; c++)
+        score += evalWindow([b[r][c], b[r-1][c+1], b[r-2][c+2], b[r-3][c+3]], ai, opp);
+
+    // Diagonal ↘
+    for (let r = 0; r <= ROWS - 4; r++)
+      for (let c = 0; c <= COLS - 4; c++)
+        score += evalWindow([b[r][c], b[r+1][c+1], b[r+2][c+2], b[r+3][c+3]], ai, opp);
+
+    return score;
+  }
+
+  /**
+   * Score a single window of 4 cells.
+   * Positive = good for AI, negative = bad.
+   */
+  function evalWindow(win, ai, opp) {
+    const aiCount  = win.filter(c => c === ai).length;
+    const empCount = win.filter(c => c === EMPTY).length;
+    const oppCount = win.filter(c => c === opp).length;
+
+    if (aiCount === 4)                    return  100;
+    if (aiCount === 3 && empCount === 1)  return    5;
+    if (aiCount === 2 && empCount === 2)  return    2;
+    if (oppCount === 3 && empCount === 1) return   -4;
+    return 0;
+  }
+
+
+  /* ──────────────────────────────────────────────────────
+     8. BOARD UTILITIES
+  ────────────────────────────────────────────────────── */
+
+  /** Return the lowest empty row index in `col` on the live board, or -1. */
+  function lowestEmpty(col) {
+    return lowestEmptyIn(board, col);
+  }
+
+  /** Return the lowest empty row index in `col` on board `b`, or -1. */
+  function lowestEmptyIn(b, col) {
+    for (let r = ROWS - 1; r >= 0; r--)
+      if (b[r][col] === EMPTY) return r;
+    return -1;
+  }
+
+  /** Return an array of column indices that are not full. */
+  function validCols(b) {
+    const cols = [];
+    for (let c = 0; c < COLS; c++)
+      if (b[0][c] === EMPTY) cols.push(c);
+    return cols;
+  }
+
+  /** Return true if every cell is occupied. */
+  function isFull(b = board) {
+    return b[0].every(v => v !== EMPTY);
+  }
+
+  /** Shallow-copy a 2D board array. */
+  function copyBoard(b) {
+    return b.map(row => row.slice());
+  }
+
+  /** Return the cell DOM element at [row][col]. */
+  function getCellEl(row, col) {
+    return boardEl.children[row * COLS + col];
+  }
+
+  /** Read --cell-size CSS variable as a number (px). */
+  function getCellPx() {
+    return parseInt(getComputedStyle(document.documentElement).getPropertyValue('--cell-size'));
+  }
+
+  /** Read --gap CSS variable as a number (px). */
+  function getGapPx() {
+    return parseInt(getComputedStyle(document.documentElement).getPropertyValue('--gap'));
+  }
+
+
+  /* ──────────────────────────────────────────────────────
+     9. UI CONTROLS
+  ────────────────────────────────────────────────────── */
+
+  /** Switch between 'local' and 'ai' game modes. */
+  function setMode(mode) {
+    gameMode = mode;
+    applyModeUI();
+    save();
+    startNewRound();
+  }
+
+  /** Sync mode buttons and show/hide AI-specific UI. */
+  function applyModeUI() {
+    document.getElementById('btn-local').classList.toggle('active', gameMode === 'local');
+    document.getElementById('btn-ai').classList.toggle('active', gameMode === 'ai');
+    rowDifficulty.style.display = gameMode === 'ai' ? 'flex' : 'none';
+    rowColor.style.display      = gameMode === 'ai' ? 'flex' : 'none';
+
+    if (gameMode === 'ai') {
+      // Lock the Computer's name input
+      syncComputerName();
+    } else {
+      // Unlock both name inputs
+      nameP1El.readOnly = false;
+      nameP2El.readOnly = false;
+      nameP1El.value    = nameP1El.value || 'Player 1';
+      nameP2El.value    = nameP2El.value || 'Player 2';
+    }
+  }
+
+  /**
+   * In AI mode, set the non-human name input to "Computer"
+   * and lock it; unlock the human's input.
+   */
+  function syncComputerName() {
+    if (humanPlayer === P1) {
+      nameP2El.value    = 'Computer';
+      nameP2El.readOnly = true;
+      nameP1El.readOnly = false;
+    } else {
+      nameP1El.value    = 'Computer';
+      nameP1El.readOnly = true;
+      nameP2El.readOnly = false;
+    }
+  }
+
+  /** Set AI difficulty level. */
+  function setDifficulty(level) {
+    aiDifficulty = level;
+    applyDifficultyUI();
+    save();
+    startNewRound();
+  }
+
+  /** Sync difficulty toggle buttons. */
+  function applyDifficultyUI() {
+    ['easy', 'medium', 'hard'].forEach(lvl => {
+      document.getElementById(`btn-${lvl}`).classList.toggle('active', aiDifficulty === lvl);
+    });
+  }
+
+  /**
+   * Let the human choose their color (1 = red, 2 = yellow).
+   * The AI automatically takes the other color.
+   */
+  function setHumanColor(player) {
+    humanPlayer = player;
+    document.getElementById('pick-red').classList.toggle('chosen',    humanPlayer === P1);
+    document.getElementById('pick-yellow').classList.toggle('chosen', humanPlayer === P2);
+    syncComputerName();
+    save();
+    startNewRound();
+  }
+
+  /** Sync color picker circles to the current humanPlayer value. */
+  function applyColorUI() {
+    document.getElementById('pick-red').classList.toggle('chosen',    humanPlayer === P1);
+    document.getElementById('pick-yellow').classList.toggle('chosen', humanPlayer === P2);
+  }
+
+  /** Reset both players' win counts. */
+  function resetScores() {
+    scores = { p1: 0, p2: 0 };
+    updateScoreDisplay();
+    save();
+  }
+
+  /** Start a fresh round without resetting scores. */
+  function startNewRound() {
+    initGame();
+  }
+
+
+  /* ──────────────────────────────────────────────────────
+     10. BOOTSTRAP
+  ────────────────────────────────────────────────────── */
+
+  // Persist names when edited
+  nameP1El.addEventListener('input', () => {
+    updateTurnDisplay();
+    save();
+  });
+  nameP2El.addEventListener('input', () => {
+    updateTurnDisplay();
+    save();
+  });
+
+  // Load saved state, sync all UI, then start the first game
+  load();
+  applyModeUI();
+  applyDifficultyUI();
+  applyColorUI();
+  initGame();
+
+  </script>
+</body>
+</html>
